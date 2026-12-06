@@ -5,7 +5,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from schemas import PostCreate, PostResponse
+from fastapi_blog.schemas import PostCreate, PostResponse
 
 app = FastAPI()
 
@@ -42,18 +42,18 @@ def post_page(request: Request, post_id: int):
             return templates.TemplateResponse(request, "post.html", {"post": post, "title": post.get("title")})
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Post with id {post_id} not found")
 
-@app.get("/api/posts", response_class=list[PostResponse])
+@app.get("/api/posts", response_model=list[PostResponse])
 def home():
     return posts
 
-@app.get("/api/posts/{post_id}", response_class=PostResponse)
+@app.get("/api/posts/{post_id}", response_model=PostResponse)
 def get_post(post_id: int):
     for post in posts:
         if post.get("id") == post_id:
             return post
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Post with id {post_id} not found") 
 
-@pp.post("/api/posts", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
+@app.post("/api/posts", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
 def create_post(post: PostCreate):
     new_id = max(p["id"] for p in posts) + 1 if posts else 1
     new_post = {
