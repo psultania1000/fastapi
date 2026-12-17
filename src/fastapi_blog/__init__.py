@@ -5,32 +5,26 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from fastapi_blog.schemas import PostCreate, PostResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from fastapi_blog.schemas import PostCreate, PostResponse, UserCreate, UserResponse
 
 from typing import Annotated
+
+import models
+from database import Base, engine, get_db
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/media", StaticFiles(directory="media"), name="media")
+
 
 templates = Jinja2Templates(directory="templates") 
 
-posts: list[dict] = [
-    {
-        "id": 1,
-        "author": "Priyansh Sultania",
-        "title": "FastAPI is Awesome",
-        "content": "This framework is really easy to use and super fast.",
-        "date_posted": "April 20, 2025"
-    },
-    {
-        "id": 2,
-        "author": "Jane Doe",
-        "title": "Python is Great for web development",
-        "content": "Python is Great for web development, FastApi makes it even better",
-        "date_posted": "April 21, 2025"
-    },
-]
 
 @app.get("/", include_in_schema=False, name='home') # To hide the endpoint from the docs
 @app.get("/posts", include_in_schema=False, name='posts') # To hide the endpoint from the docs   
@@ -54,6 +48,19 @@ def get_post(post_id: int):
         if post.get("id") == post_id:
             return post
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Post with id {post_id} not found") 
+
+@app.post('/api/users', response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def create_user(user: UserCreate, db: Annotated[Session, Depends(get_db)]):
+    result = db.execute(select(models.User).where(models.User.username == user.username))
+    existing_user = result.scalars().first()
+    
+    if existing_user:
+        raise HTTPException(
+            status_code = status.HTTP_400_BAD_REQUEST,
+            detail="Username already exists",
+        )
+        
+    
 
 @app.post("/api/posts", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
 def create_post(post: PostCreate):
