@@ -8,12 +8,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fastapi_blog.schemas import PostCreate, PostResponse, UserCreate, UserResponse
+from fastapi_blog.schemas import PostCreate, PostResponse, UserCreate, UserResponse, PostUpdate
 
 from typing import Annotated
 
-import models
-from database import Base, engine, get_db
+from fastapi_blog import models
+from fastapi_blog.database import Base, engine, get_db
 
 Base.metadata.create_all(bind=engine)
 
@@ -47,7 +47,7 @@ def post_page(request: Request, post_id: int, db: Annotated[Session, Depends(get
     
     return templates.TemplateResponse(request, "post.html", {"post": post, "title": post.title[:50]})
 
-@app.get('users/{user_id}/posts', include_in_schema=False, name="user_posts")
+@app.get('/users/{user_id}/posts', include_in_schema=False, name="user_posts")
 def user_posts(request: Request, user_id: int, db: Annotated[Session, Depends(get_db)]):
     results = db.execute(select(models.User).where(models.User.id == user_id))
     
@@ -100,7 +100,7 @@ def get_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
     if user: 
         return user
     
-    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, details="User not found")
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
 @app.get('/api/users/{user_id}/posts', response_model=list[PostResponse])
 def get_user_posts(user_id: int, db: Annotated[Session, Depends(get_db)]):
@@ -109,7 +109,7 @@ def get_user_posts(user_id: int, db: Annotated[Session, Depends(get_db)]):
     user = result.scalars().first()
     
     if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, details = "User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "User not found")
     
     result = db.execute(select(models.Post).where(models.Post.user_id == user_id))
     
@@ -119,7 +119,7 @@ def get_user_posts(user_id: int, db: Annotated[Session, Depends(get_db)]):
 
 
 @app.get("/api/posts", response_model=list[PostResponse])
-def home(db: Annotated[Session, Depends(get_db)]):
+def get_posts(db: Annotated[Session, Depends(get_db)]):
     results = db.execute(select(models.Post))
     
     posts = results.scalars().all()
@@ -144,7 +144,7 @@ def create_post(post: PostCreate, db: Annotated[Session, Depends(get_db)]):
     
     db.add(new_posts)
     db.commit()
-    db.refresh()
+    db.refresh(new_posts)
     
     return new_posts
 
@@ -159,6 +159,50 @@ def get_post(post_id: int, db: Annotated[Session, Depends(get_db)]):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
     
     return post
+
+
+@app.put('/api/posts/{post_id}', response_model=PostResponse)
+def update_post_full(post_id: int, post_data: PostCreate, db: Annotated[Session, Depends(get_db)]):
+    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+    
+    post = result.scalars().first()
+    
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post does not exist")
+    
+    if post.user_id != post_data.user_id:
+        result = db.execute(select(models.User).where(models.User.id == post_data.user_id))
+        user = result.scalars().first()
+        
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User does not exists")
+        
+    post.title = post_data.title
+    post.content = post_data.content
+    post.user_id = post_data.user_id
+    
+    db.commit()
+    db.refresh(post)
+    
+    return post
+
+@app.patch('/api/posts/{post_id}', response_model=PostResponse)
+def update_post_partial(post_id: int, post_data: PostUpdate, db: Annotated[Session, Depends(get_db)]):
+    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+    
+    post = result.scalars().first()
+    
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post does not exist")
+    
+    
+    update_data = post_data.model_dump(exclude_unset=True)
+    
+    db.commit()
+    db.refresh(post)
+    
+    return post
+
 
 
 @app.exception_handler(StarletteHTTPException)
