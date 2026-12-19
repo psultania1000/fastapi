@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from fastapi_blog.schemas import PostCreate, PostResponse, UserCreate, UserResponse, PostUpdate, UserUpdate
 
+from pathlib import Path
 from typing import Annotated
 
 from fastapi_blog import models
@@ -20,6 +21,8 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI()
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
+# Git does not track empty folders, so create this one on a fresh clone
+Path("media/profile_pics").mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory="media"), name="media")
 
 
@@ -132,7 +135,7 @@ def update_user(user_id: int, user_update: UserUpdate, db: Annotated[Session, De
         existing_user = result.scalars().first()
         
         if existing_user:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, details="Username already exists")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already exists")
         
     if user_update.email is not None and user.email != user_update.email:
         result = db.execute(select(models.User).where(models.User.email == user_update.email))
@@ -150,10 +153,10 @@ def update_user(user_id: int, user_update: UserUpdate, db: Annotated[Session, De
         user.image_file = user_update.image_file
         
     db.commit()
-    db.refresh(user_update)
+    db.refresh(user)
     return user
 
-@app.delete('/api/user/{user_id}', status_code=status.HTTP_204_NO_CONTENT)
+@app.delete('/api/users/{user_id}', status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
     result = db.execute(select(models.User).where(models.User.id == user_id))
     
@@ -244,7 +247,7 @@ def update_post_partial(post_id: int, post_data: PostUpdate, db: Annotated[Sessi
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post does not exist")
     
     
-    update_data = post_data.model_dump(exclude_unset=True)
+    update_data = post_data.model_dump(exclude_unset=True, exclude_none=True)
     
     for field, value in update_data.items():
         setattr(post, field, value)
@@ -308,4 +311,10 @@ def validation_exception_handler(request: Request, exception: RequestValidationE
             "message": "Invalid request data. Please check your input and try again.",
         },
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-    )        
+    )
+
+
+def main():
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)

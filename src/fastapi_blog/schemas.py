@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, EmailStr
 
 class UserBase(BaseModel):
     username: str = Field(min_length=1, max_length=50)
-    email: EmailStr = Field(max_length=120)
+    email: EmailStr = Field(max_length=100)
     
 
 class UserCreate(UserBase):
@@ -20,7 +20,7 @@ class UserResponse(UserBase):
     
 class UserUpdate(BaseModel):
     username: Optional[str] = Field(default=None, min_length=1, max_length=50)
-    email: Optional[EmailStr] = Field(default=None, max_length=120)
+    email: Optional[EmailStr] = Field(default=None, max_length=100)
     image_file: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
@@ -40,5 +40,5 @@ class PostResponse(PostBase):
     
     id: int
     user_id: int
-    date_posted: str
+    date_posted: datetime
     author: UserResponse
